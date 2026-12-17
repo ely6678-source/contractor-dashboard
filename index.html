@@ -1,0 +1,1924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weekly Contractor Report Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #f1f5f9; color: #0f172a; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .chief-tab { transition: all 0.15s ease; }
+    .chief-tab.active { background-color: #0f4c5c; color: #ffffff; border-color: #0f4c5c; }
+    .chief-tab.green-alt:not(.active) { background-color: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .drawer-backdrop { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(2px); }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header class="bg-[#0b3948] text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <button id="adminToggleBtn" onclick="openAdminGate()"
+          class="bg-[#165b70] hover:bg-[#1e748e] border border-cyan-400/40 text-white text-xs font-semibold px-3 py-1.5 rounded shadow-sm flex items-center gap-1.5 transition">
+          <svg id="adminLockIcon" class="w-3.5 h-3.5 text-amber-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+          <span id="adminBtnLabel">Admin</span>
+        </button>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">Weekly Contractor Report</h1>
+          <p class="text-[11px] text-cyan-200" id="headerSubtext">Loading active roster...</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="keyStatusBadge" class="hidden sm:inline-flex items-center gap-1.5 text-xs bg-slate-800/80 border border-slate-600 px-2.5 py-1 rounded text-slate-200">
+          Oracle Key: <strong id="keyCountText">—</strong>
+        </span>
+        <button onclick="exportMultiTabExcel()"
+          class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded shadow-sm flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+          </svg>
+          Export Multi-Tab .xlsx
+        </button>
+        <button onclick="openOutlookDraft()"
+          class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold px-3 py-1.5 rounded shadow-sm flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+          </svg>
+          Email Report
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Empty State Banner (Shown before Initial Seed) -->
+  <div id="emptyStateBanner" class="hidden max-w-[1600px] w-full mx-auto px-4 pt-6">
+    <div class="bg-amber-50 border border-amber-300 rounded-lg p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div>
+        <h2 class="text-sm font-bold text-amber-900">Database Initialized — No Roster Published Yet</h2>
+        <p class="text-xs text-amber-800 mt-1">Click <strong>Admin</strong> in the top-left corner to upload <code>Key.csv</code> and seed your baseline <code>MasterList Sample.csv</code>.</p>
+      </div>
+      <button onclick="openAdminGate()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-4 py-2 rounded shadow-sm shrink-0">
+        Open Admin Setup
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Dashboard Content -->
+  <main class="max-w-[1600px] w-full mx-auto px-4 py-5 space-y-5 flex-1">
+
+    <!-- 6 KPI Cards -->
+    <section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      <!-- Report Date -->
+      <div class="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-[#0f4c5c] text-white text-xs font-semibold px-3 py-1.5 text-center">Report Date</div>
+        <div class="p-3 text-center">
+          <div id="kpiReportDate" class="text-lg font-bold text-slate-800 tabular-nums">—</div>
+          <div id="kpiUniqueContracts" class="text-[11px] text-slate-500 mt-0.5">— unique contracts</div>
+        </div>
+      </div>
+
+      <!-- Total Contractor Count -->
+      <div class="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-[#0f4c5c] text-white text-xs font-semibold px-3 py-1.5 text-center">Contractor Count</div>
+        <div class="p-3 text-center">
+          <div class="flex items-center justify-center gap-2">
+            <span id="kpiTotalCount" class="text-xl font-bold text-slate-900 tabular-nums">—</span>
+            <span id="kpiTotalDelta" class="hidden text-xs font-bold px-1.5 py-0.5 rounded tabular-nums"></span>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-0.5">All active records</div>
+        </div>
+      </div>
+
+      <!-- SSA Funded -->
+      <div class="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-[#0f4c5c] text-white text-xs font-semibold px-3 py-1.5 text-center">SSA Funded</div>
+        <div class="p-3 text-center">
+          <div class="flex items-center justify-center gap-2">
+            <span id="kpiSsaCount" class="text-xl font-bold text-slate-900 tabular-nums">—</span>
+            <span id="kpiSsaDelta" class="hidden text-xs font-bold px-2 py-0.5 rounded tabular-nums"></span>
+          </div>
+          <div id="kpiNonSsaNote" class="text-[11px] text-slate-500 mt-0.5">— non-SSA / IAG</div>
+        </div>
+      </div>
+
+      <!-- Total FY25 Obligation -->
+      <div class="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-[#0f4c5c] text-white text-xs font-semibold px-3 py-1.5 text-center">Total FY25 Obligation</div>
+        <div class="p-3 text-center">
+          <div id="kpiFy25" class="text-base sm:text-lg font-bold text-slate-900 tabular-nums">—</div>
+          <div id="kpiFy25Delta" class="text-[11px] text-slate-500 mt-0.5 tabular-nums">Deduplicated spend</div>
+        </div>
+      </div>
+
+      <!-- Total FY26 Obligation -->
+      <div class="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-[#0f4c5c] text-white text-xs font-semibold px-3 py-1.5 text-center">Total FY26 Obligation</div>
+        <div class="p-3 text-center">
+          <div id="kpiFy26" class="text-base sm:text-lg font-bold text-slate-900 tabular-nums">—</div>
+          <div id="kpiFy26Delta" class="text-[11px] text-slate-500 mt-0.5 tabular-nums">Deduplicated spend</div>
+        </div>
+      </div>
+
+      <!-- Total FY27 Obligation -->
+      <div class="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-[#0f4c5c] text-white text-xs font-semibold px-3 py-1.5 text-center">Total FY27 Obligation</div>
+        <div class="p-3 text-center">
+          <div id="kpiFy27" class="text-base sm:text-lg font-bold text-slate-900 tabular-nums">—</div>
+          <div id="kpiFy27Delta" class="text-[11px] text-slate-500 mt-0.5 tabular-nums">Deduplicated spend</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Middle Grid: Summary Tables + Charts -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+      <!-- Left: Spend by Chief Table (5 cols) -->
+      <div class="xl:col-span-5 bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div class="bg-[#0f4c5c] text-white px-3.5 py-2 flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider">Spend by Chief (SSA Contracts)</span>
+          <span class="text-[11px] text-cyan-200">Click row to filter</span>
+        </div>
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-xs border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                <th class="text-left py-2 px-3 font-bold">Chief</th>
+                <th class="text-right py-2 px-3 font-bold">FY25 Spend</th>
+                <th class="text-right py-2 px-3 font-bold">FY26 Spend</th>
+                <th class="text-right py-2 px-3 font-bold">FY27 Spend</th>
+              </tr>
+            </thead>
+            <tbody id="spendTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+            <tfoot id="spendTableFoot" class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300 tabular-nums"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- Center: Contractor Count by Chief Table (3 cols) -->
+      <div class="xl:col-span-3 bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div class="bg-[#0f4c5c] text-white px-3.5 py-2 flex items-center justify-between gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider">Contractor Count</span>
+          <select id="countScopeSelect" onchange="renderDashboard()"
+            class="bg-[#165b70] text-white text-[11px] border border-cyan-400/40 rounded px-1.5 py-0.5 focus:outline-none">
+            <option value="SSA">SSA Funded</option>
+            <option value="ALL">All Personnel</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-xs border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                <th class="text-left py-2 px-3 font-bold">Chief</th>
+                <th class="text-right py-2 px-3 font-bold"># KTRs</th>
+                <th class="text-right py-2 px-3 font-bold">Share</th>
+              </tr>
+            </thead>
+            <tbody id="countTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+            <tfoot id="countTableFoot" class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300 tabular-nums"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- Right: Charts Column (4 cols) -->
+      <div class="xl:col-span-4 flex flex-col gap-4">
+        <!-- Contractor Distribution Chart -->
+        <div class="bg-white rounded-lg border border-slate-200 shadow-sm p-3.5 flex-1 flex flex-col">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Contractor Distribution by Chief</h3>
+            <span id="distChartSubtitle" class="text-[11px] text-slate-500">SSA Funded</span>
+          </div>
+          <div class="relative flex-1 min-h-[210px]">
+            <canvas id="distChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Obligations by Chief Chart -->
+        <div class="bg-white rounded-lg border border-slate-200 shadow-sm p-3.5 flex-1 flex flex-col">
+          <div class="flex items-center justify-between mb-2 gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Obligations by Chief (FY25–FY27)</h3>
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer select-none">
+              <input type="checkbox" id="excludeCioToggle" onchange="renderCharts()" class="rounded text-[#0f4c5c]" />
+              Exclude CIO
+            </label>
+          </div>
+          <div class="relative flex-1 min-h-[210px]">
+            <canvas id="spendChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Section: Chief Tabs & Interactive Roster Grid -->
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
+      <!-- Chief Tab Strip (Replaces 13 static Excel worksheets) -->
+      <div class="bg-slate-50 border-b border-slate-200 px-3 pt-2.5 pb-2 flex flex-wrap items-center gap-1.5" id="chiefTabBar">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Filter & Search Controls -->
+      <div class="px-4 py-2.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+          <input type="text" id="rosterSearchInput" oninput="applyRosterFilters()"
+            placeholder="Search name, company, contract #, affiliation, or description..."
+            class="w-full sm:w-80 text-xs border border-slate-300 rounded px-3 py-1.5 focus:outline-none focus:border-[#0f4c5c]" />
+          <select id="sourceFilterSelect" onchange="applyRosterFilters()"
+            class="text-xs border border-slate-300 rounded px-2.5 py-1.5 bg-white focus:outline-none">
+            <option value="ALL">All Funding Sources</option>
+            <option value="SSA">SSA Only</option>
+            <option value="OTHER AGENCY">Other Agency</option>
+            <option value="INTERAGENCY AGREEMENT">Interagency Agreement</option>
+            <option value="STATE AGREEMENT">State Agreement</option>
+            <option value="REVIEW">Review / Exceptions</option>
+          </select>
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+            <input type="checkbox" id="uniqueContractOnlyToggle" onchange="applyRosterFilters()" class="rounded text-[#0f4c5c]" />
+            Unique Spend Rows Only (Helper)
+          </label>
+        </div>
+
+        <div class="flex items-center gap-3 text-xs text-slate-600">
+          <span id="filteredSummaryText">Showing 0 records</span>
+          <button onclick="exportFilteredCsv()" class="text-[#0f4c5c] hover:underline font-semibold">Export View CSV</button>
+        </div>
+      </div>
+
+      <!-- Roster Data Table -->
+      <div class="overflow-x-auto max-h-[520px]">
+        <table class="w-full text-xs border-collapse">
+          <thead class="bg-[#0f4c5c] text-white sticky top-0 z-10">
+            <tr>
+              <th class="text-left py-2 px-3 font-semibold">Company Name</th>
+              <th class="text-left py-2 px-3 font-semibold">Last</th>
+              <th class="text-left py-2 px-3 font-semibold">First</th>
+              <th class="text-left py-2 px-2.5 font-semibold">DC</th>
+              <th class="text-left py-2 px-2.5 font-semibold">Source</th>
+              <th class="text-left py-2 px-2.5 font-semibold">Affiliation</th>
+              <th class="text-left py-2 px-3 font-semibold">Contract</th>
+              <th class="text-left py-2 px-3 font-semibold">Pricing</th>
+              <th class="text-right py-2 px-3 font-semibold">FY25 Spend</th>
+              <th class="text-right py-2 px-3 font-semibold">FY26 Spend</th>
+              <th class="text-right py-2 px-3 font-semibold">FY27 Spend</th>
+              <th class="text-left py-2 px-3 font-semibold">Description</th>
+            </tr>
+          </thead>
+          <tbody id="rosterTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+
+      <!-- Pagination Footer -->
+      <div class="bg-slate-50 border-t border-slate-200 px-4 py-2 flex items-center justify-between text-xs text-slate-600">
+        <div id="pageInfoText">Page 1 of 1</div>
+        <div class="flex items-center gap-1.5">
+          <button onclick="changePage(-1)" id="prevPageBtn" class="px-2.5 py-1 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40">Prev</button>
+          <button onclick="changePage(1)" id="nextPageBtn" class="px-2.5 py-1 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40">Next</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Admin Password Modal -->
+  <div id="adminAuthModal" class="hidden fixed inset-0 z-50 drawer-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-lg shadow-xl max-w-sm w-full overflow-hidden border border-slate-200">
+      <div class="bg-[#0b3948] text-white px-4 py-3 flex items-center justify-between">
+        <h3 class="text-sm font-bold">Administrator Access</h3>
+        <button onclick="closeAdminAuthModal()" class="text-slate-300 hover:text-white text-lg leading-none">&times;</button>
+      </div>
+      <form onsubmit="submitAdminAuth(event)" class="p-4 space-y-3">
+        <p class="text-xs text-slate-600">Enter the administrator password to unlock weekly updates, Oracle key uploads, and audit logs.</p>
+        <input type="password" id="adminPasswordInput" required placeholder="Administrator password"
+          class="w-full text-sm border border-slate-300 rounded px-3 py-2 focus:outline-none focus:border-[#0f4c5c]" />
+        <div id="adminAuthError" class="hidden text-xs text-red-600 font-medium"></div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeAdminAuthModal()" class="px-3 py-1.5 text-xs border border-slate-300 rounded text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" id="adminAuthSubmitBtn" class="px-4 py-1.5 text-xs font-semibold bg-[#0f4c5c] hover:bg-[#165b70] text-white rounded">Unlock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Slide-Over Drawer -->
+  <div id="adminDrawerBackdrop" class="hidden fixed inset-0 z-40 drawer-backdrop flex justify-end">
+    <div class="bg-white w-full max-w-3xl h-full shadow-2xl flex flex-col overflow-hidden">
+      <!-- Drawer Header -->
+      <div class="bg-[#0b3948] text-white px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold">Report Administration & Intake</h2>
+          <p class="text-[11px] text-cyan-200">Automated reconciliation, Oracle enrichment, and D1 archiving</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="lockAdminControls()" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-slate-200">Lock</button>
+          <button onclick="closeAdminDrawer()" class="text-slate-300 hover:text-white text-xl leading-none px-1">&times;</button>
+        </div>
+      </div>
+
+      <!-- Drawer Sub-Navigation -->
+      <div class="bg-slate-100 border-b border-slate-200 px-5 flex gap-4 text-xs font-semibold">
+        <button onclick="switchAdminTab('weekly')" id="tabBtn-weekly" class="py-2.5 border-b-2 border-[#0f4c5c] text-[#0f4c5c]">1. Weekly Update (.xlsx)</button>
+        <button onclick="switchAdminTab('key')" id="tabBtn-key" class="py-2.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900">2. Oracle Key (Key.csv)</button>
+        <button onclick="switchAdminTab('seed')" id="tabBtn-seed" class="py-2.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900">3. Initial Seed</button>
+        <button onclick="switchAdminTab('audit')" id="tabBtn-audit" class="py-2.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900">4. History & Churn</button>
+      </div>
+
+      <!-- Drawer Body -->
+      <div class="p-5 overflow-y-auto flex-1 space-y-5">
+
+        <!-- TAB 1: WEEKLY UPDATE -->
+        <div id="adminPane-weekly" class="space-y-4">
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-sm font-bold text-slate-800">Upload Weekly Contractor Report</h3>
+                <p class="text-xs text-slate-500">Drop <code>active contractors on contracts*.xlsx</code> (columns: Last Name, First Name, Group, Contract Number, Company Name).</p>
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-slate-600 block">Report Date</label>
+                <input type="date" id="weeklyReportDateInput" class="text-xs border border-slate-300 rounded px-2 py-1 bg-white" />
+              </div>
+            </div>
+
+            <label class="block border-2 border-dashed border-slate-300 hover:border-[#0f4c5c] rounded-lg p-6 text-center cursor-pointer bg-white transition">
+              <input type="file" id="weeklyFileInput" accept=".xlsx,.xls,.csv" onchange="handleWeeklyFileSelect(event)" class="hidden" />
+              <div class="text-xs font-semibold text-[#0f4c5c]">Click to select weekly .xlsx file or drag & drop here</div>
+              <div id="weeklyFileNameDisplay" class="text-[11px] text-slate-500 mt-1">No file selected</div>
+            </label>
+          </div>
+
+          <!-- Reconciliation & Enrichment Preview -->
+          <div id="weeklyPreviewCard" class="hidden space-y-4">
+            <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
+              <div class="flex items-center justify-between mb-3">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Reconciliation & Enrichment Preview</h4>
+                <span id="previewBadge" class="text-[11px] font-semibold bg-cyan-50 text-[#0f4c5c] border border-cyan-200 px-2 py-0.5 rounded">Ready to Publish</span>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center mb-4">
+                <div class="bg-slate-50 p-2.5 rounded border border-slate-200">
+                  <div class="text-[11px] text-slate-500">Exact Matches</div>
+                  <div id="prevExact" class="text-base font-bold text-slate-800 tabular-nums">0</div>
+                </div>
+                <div class="bg-blue-50 p-2.5 rounded border border-blue-200">
+                  <div class="text-[11px] text-blue-700">Contract Updates</div>
+                  <div id="prevUpdated" class="text-base font-bold text-blue-900 tabular-nums">0</div>
+                </div>
+                <div class="bg-emerald-50 p-2.5 rounded border border-emerald-200">
+                  <div class="text-[11px] text-emerald-700">Added</div>
+                  <div id="prevAdded" class="text-base font-bold text-emerald-900 tabular-nums">0</div>
+                </div>
+                <div class="bg-rose-50 p-2.5 rounded border border-rose-200">
+                  <div class="text-[11px] text-rose-700">Removed</div>
+                  <div id="prevRemoved" class="text-base font-bold text-rose-900 tabular-nums">0</div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs bg-slate-50 p-3 rounded border border-slate-200 mb-4">
+                <div>New Total: <strong id="prevNewTotal" class="tabular-nums">0</strong></div>
+                <div>SSA Funded: <strong id="prevSsaTotal" class="tabular-nums">0</strong> (<span id="prevSsaDelta" class="font-bold">0</span>)</div>
+                <div>Review Flags: <strong id="prevReviewCount" class="text-amber-700 tabular-nums">0</strong></div>
+                <div>FY25 Spend: <strong id="prevFy25" class="tabular-nums">$0</strong></div>
+                <div>FY26 Spend: <strong id="prevFy26" class="tabular-nums">$0</strong></div>
+                <div>FY27 Spend: <strong id="prevFy27" class="tabular-nums">$0</strong></div>
+              </div>
+
+              <!-- Churn Sample Table -->
+              <div class="mb-4">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-xs font-bold text-slate-700">Churn Details (Added / Updated / Removed)</span>
+                  <button onclick="downloadPreviewChurnCsv()" class="text-[11px] text-[#0f4c5c] hover:underline font-semibold">Download Diff CSV</button>
+                </div>
+                <div class="max-h-48 overflow-y-auto border border-slate-200 rounded">
+                  <table class="w-full text-[11px] border-collapse">
+                    <thead class="bg-slate-100 sticky top-0">
+                      <tr>
+                        <th class="text-left py-1.5 px-2">Action</th>
+                        <th class="text-left py-1.5 px-2">Name</th>
+                        <th class="text-left py-1.5 px-2">Company</th>
+                        <th class="text-left py-1.5 px-2">DC</th>
+                        <th class="text-left py-1.5 px-2">Contract</th>
+                      </tr>
+                    </thead>
+                    <tbody id="previewChurnBody" class="divide-y divide-slate-100"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-end gap-3">
+                <span id="publishStatusMsg" class="text-xs text-slate-600"></span>
+                <button id="publishWeeklyBtn" onclick="publishWeeklyUpdate()"
+                  class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-5 py-2.5 rounded shadow transition">
+                  Publish & Archive to D1
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: ORACLE KEY UPDATE -->
+        <div id="adminPane-key" class="hidden space-y-4">
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-3">
+            <h3 class="text-sm font-bold text-slate-800">Update Oracle Contract Data Key</h3>
+            <p class="text-xs text-slate-600">Upload your periodic Oracle export (<code>Key.csv</code> or <code>.xlsx</code>) with columns: <code>CONTRACT_NUMBER</code>, <code>CHIEF</code>, <code>Short Description</code>, <code>VENDOR</code>, <code>FY25 Obligation</code>, <code>FY26 Obligation</code>, <code>FY27 Obligation</code>.</p>
+            <div class="text-xs bg-white border border-slate-200 rounded p-2.5 flex justify-between">
+              <span>Currently Stored Keys: <strong id="drawerKeyCount">—</strong></span>
+              <span>Last Updated: <strong id="drawerKeyUpdated">—</strong></span>
+            </div>
+            <label class="block border-2 border-dashed border-slate-300 hover:border-[#0f4c5c] rounded-lg p-6 text-center cursor-pointer bg-white transition">
+              <input type="file" id="keyFileInput" accept=".csv,.xlsx,.xls" onchange="handleKeyFileSelect(event)" class="hidden" />
+              <div class="text-xs font-semibold text-[#0f4c5c]">Click to select Key.csv or .xlsx</div>
+              <div id="keyFileNameDisplay" class="text-[11px] text-slate-500 mt-1">No file selected</div>
+            </label>
+
+            <div id="keyPreviewBox" class="hidden bg-white border border-slate-200 rounded p-3 space-y-3">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div>Rows Parsed: <strong id="keyPrevRows">0</strong></div>
+                <div>FY25 Sum: <strong id="keyPrevFy25">$0</strong></div>
+                <div>FY26 Sum: <strong id="keyPrevFy26">$0</strong></div>
+                <div>FY27 Sum: <strong id="keyPrevFy27">$0</strong></div>
+              </div>
+              <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" id="reEnrichAfterKeyCheckbox" checked class="rounded text-[#0f4c5c]" />
+                Immediately re-enrich current active roster with updated obligations & chiefs
+              </label>
+              <div class="flex items-center justify-end gap-3">
+                <span id="keyUploadStatus" class="text-xs text-slate-600"></span>
+                <button id="uploadKeyBtn" onclick="uploadOracleKey()"
+                  class="bg-[#0f4c5c] hover:bg-[#165b70] text-white text-xs font-bold px-4 py-2 rounded shadow">
+                  Save Contract Key to D1
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: INITIAL SEED -->
+        <div id="adminPane-seed" class="hidden space-y-4">
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-3">
+            <h3 class="text-sm font-bold text-slate-800">One-Time Baseline Seed (MasterList Sample.csv)</h3>
+            <p class="text-xs text-slate-600">Use this once to load your current enriched <code>MasterList Sample.csv</code> as Week 1's baseline in D1. Upload <code>Key.csv</code> first in Tab 2.</p>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-[11px] font-semibold text-slate-600 block">Baseline Report Date</label>
+                <input type="date" id="seedReportDateInput" value="2026-12-16" class="w-full text-xs border border-slate-300 rounded px-2.5 py-1.5 bg-white" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-slate-600 block">Initial SSA Delta Badge (optional)</label>
+                <input type="number" id="seedSsaDeltaInput" value="-38" class="w-full text-xs border border-slate-300 rounded px-2.5 py-1.5 bg-white" />
+              </div>
+            </div>
+            <label class="block border-2 border-dashed border-slate-300 hover:border-[#0f4c5c] rounded-lg p-5 text-center cursor-pointer bg-white transition">
+              <input type="file" id="seedFileInput" accept=".csv,.xlsx" onchange="handleSeedFileSelect(event)" class="hidden" />
+              <div class="text-xs font-semibold text-[#0f4c5c]">Select MasterList Sample.csv</div>
+              <div id="seedFileNameDisplay" class="text-[11px] text-slate-500 mt-1">No file selected</div>
+            </label>
+            <div id="seedStatusMsg" class="text-xs text-slate-700 font-medium"></div>
+            <div class="flex justify-end">
+              <button id="publishSeedBtn" onclick="publishSeedBaseline()" disabled
+                class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold px-4 py-2 rounded shadow">
+                Seed Baseline Roster to D1
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: AUDIT & CHURN LOG -->
+        <div id="adminPane-audit" class="hidden space-y-4">
+          <div class="bg-white border border-slate-200 rounded-lg p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">Weekly Publish History</h3>
+            <div class="overflow-x-auto max-h-52 border border-slate-200 rounded">
+              <table class="w-full text-[11px] border-collapse">
+                <thead class="bg-slate-100 sticky top-0">
+                  <tr>
+                    <th class="text-left py-1.5 px-2">Report Date</th>
+                    <th class="text-right py-1.5 px-2">Total</th>
+                    <th class="text-right py-1.5 px-2">SSA Funded</th>
+                    <th class="text-right py-1.5 px-2">Delta</th>
+                    <th class="text-right py-1.5 px-2">+Add / -Rem</th>
+                    <th class="text-right py-1.5 px-2">FY26 Spend</th>
+                  </tr>
+                </thead>
+                <tbody id="historyAuditBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white border border-slate-200 rounded-lg p-4">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Recent Contractor Churn (Added / Updated / Removed)</h3>
+              <button onclick="loadChurnLog()" class="text-[11px] text-[#0f4c5c] hover:underline font-semibold">Refresh Log</button>
+            </div>
+            <div class="overflow-x-auto max-h-64 border border-slate-200 rounded">
+              <table class="w-full text-[11px] border-collapse">
+                <thead class="bg-slate-100 sticky top-0">
+                  <tr>
+                    <th class="text-left py-1.5 px-2">Date</th>
+                    <th class="text-left py-1.5 px-2">Action</th>
+                    <th class="text-left py-1.5 px-2">Name</th>
+                    <th class="text-left py-1.5 px-2">Company</th>
+                    <th class="text-left py-1.5 px-2">DC</th>
+                    <th class="text-left py-1.5 px-2">Contract</th>
+                  </tr>
+                </thead>
+                <tbody id="churnAuditBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+<script>
+// ============================================================================
+// GLOBAL STATE & CONSTANTS (Exact Parity with VBA Business Logic)
+// ============================================================================
+const CDI_SSA_EXCEPTION = "28321320C00060007";
+const PAGE_SIZE = 100;
+
+let state = {
+  roster: [],
+  history: [],
+  keyMeta: { count: 0, updated_at: null },
+  selectedChief: "ALL",
+  filteredRoster: [],
+  currentPage: 1,
+  adminSecret: sessionStorage.getItem("ssa_contractor_admin_secret") || "",
+  pendingWeekly: null,
+  pendingKeyRecords: null,
+  pendingSeedRoster: null
+};
+
+let distChartInstance = null;
+let spendChartInstance = null;
+
+// ============================================================================
+// NORMALIZATION & ENRICHMENT ENGINE (Ported from Reconcile & Enrich VBAs)
+// ============================================================================
+function tsNormalize(val) {
+  if (val === null || val === undefined) return "";
+  return String(val).toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function buildNameKey(last, first) {
+  const l = tsNormalize(last);
+  const f = tsNormalize(first);
+  if (!l || !f) return "";
+  return `${l}|${f}`;
+}
+
+function buildExactKey(last, first, contract) {
+  const nk = buildNameKey(last, first);
+  const ck = tsNormalize(contract);
+  if (!nk || !ck) return "";
+  return nk.replace("|", "") + ck;
+}
+
+function parseMoney(val) {
+  if (typeof val === "number") return isFinite(val) ? val : 0;
+  if (!val) return 0;
+  const cleaned = String(val).replace(/[$,]/g, "").replace(/\(([^)]+)\)/, "-$1").trim();
+  const num = parseFloat(cleaned);
+  return isFinite(num) ? num : 0;
+}
+
+function formatMoney(val) {
+  const num = Number(val || 0);
+  if (Math.abs(num) < 0.005) return "$0.00";
+  if (num < 0) {
+    return `($${Math.abs(num).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`;
+  }
+  return `$${num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function formatCompactMoney(val) {
+  const num = Number(val || 0);
+  const abs = Math.abs(num);
+  const sign = num < 0 ? "-" : "";
+  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(1)}M`;
+  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(0)}K`;
+  return `${sign}$${abs.toFixed(0)}`;
+}
+
+function classifyContract(contractKey) {
+  if (contractKey === CDI_SSA_EXCEPTION) return "LOOKUP";
+  if (contractKey.startsWith("SPS")) return "SDE";
+  if (contractKey.startsWith("CDI")) return "CDI";
+  if (contractKey.startsWith("FPI")) return "FPI";
+  if (contractKey.startsWith("FSNDEPARTMENTOFSTATE")) return "STATE";
+  if (contractKey.startsWith("CHILDCARE")) return "CHILDCARE";
+  if (contractKey.startsWith("HHSN")) return "HHS";
+  return "LOOKUP";
+}
+
+function enrichRosterRecords(records, keyRows) {
+  const contractMap = new Map();
+  const duplicateKeys = new Set();
+
+  for (const k of keyRows) {
+    const ck = tsNormalize(k.contract_number || k.CONTRACT_NUMBER);
+    if (!ck) continue;
+    if (contractMap.has(ck)) {
+      duplicateKeys.add(ck);
+    } else {
+      contractMap.set(ck, {
+        vendor: String(k.vendor || k.VENDOR || "").trim(),
+        chief: String(k.chief || k.CHIEF || "").trim(),
+        description: String(k.short_description || k["Short Description"] || "").trim(),
+        fy25: parseMoney(k.fy25_obligation ?? k["FY25 Obligation"]),
+        fy26: parseMoney(k.fy26_obligation ?? k["FY26 Obligation"]),
+        fy27: parseMoney(k.fy27_obligation ?? k["FY27 Obligation"])
+      });
+    }
+  }
+
+  const spendSeen = new Set();
+  const enriched = [];
+
+  for (const row of records) {
+    const rawContract = String(row.raw_contract_number || row.contract_number || "").trim();
+    const contractKey = tsNormalize(rawContract);
+    const lastName = String(row.last_name || "").trim();
+    const firstName = String(row.first_name || "").trim();
+    const concatKey = buildExactKey(lastName, firstName, contractKey);
+
+    const out = {
+      company_name: String(row.company_name || "").trim(),
+      last_name: lastName,
+      first_name: firstName,
+      concat_key: concatKey,
+      dc: "",
+      ssa_or_other: "",
+      affiliation: String(row.affiliation || "").trim(),
+      contract_number: contractKey || rawContract,
+      raw_contract_number: rawContract,
+      pricing_structure: String(row.pricing_structure || "").trim(),
+      fy25_data: 0,
+      fy25_spend: 0,
+      fy26_data: 0,
+      fy26_spend: 0,
+      fy27_data: 0,
+      fy27_spend: 0,
+      description: "",
+      helper: 0
+    };
+
+    if (!contractKey) {
+      out.dc = "REVIEW";
+      out.ssa_or_other = "REVIEW";
+      out.pricing_structure = "BLANK CONTRACT";
+      out.description = "CONTRACT NUMBER REQUIRED";
+      enriched.push(out);
+      continue;
+    }
+
+    const cls = classifyContract(contractKey);
+    if (cls === "SDE") {
+      out.dc = "SDE";
+      out.ssa_or_other = "STATE AGREEMENT";
+      out.pricing_structure = "STATE DISABILITY EXAMINER";
+      out.description = "STATE DISABILITY EXAMINER";
+    } else if (cls === "CDI") {
+      out.company_name = "CDI-LEA-MOU";
+      out.dc = "CDI";
+      out.ssa_or_other = "INTERAGENCY AGREEMENT";
+      out.pricing_structure = "CDI LAW ENFORCEMENT SUPPORT";
+      out.description = "COOPERATIVE DISABILITY INVESTIGATION";
+    } else if (cls === "FPI") {
+      out.dc = "OPS";
+      out.ssa_or_other = "INTERAGENCY AGREEMENT";
+      out.pricing_structure = "FEDERAL PRISON INDUSTRIES";
+      out.description = "FEDERAL PRISON INDUSTRIES";
+    } else if (cls === "STATE") {
+      out.dc = "OPS";
+      out.ssa_or_other = "INTERAGENCY AGREEMENT";
+      out.pricing_structure = "DEPARTMENT OF STATE SUPPORT";
+      out.description = "DEPARTMENT OF STATE FSN SUPPORT";
+    } else if (cls === "CHILDCARE") {
+      out.dc = "FM";
+      out.ssa_or_other = "INTERAGENCY AGREEMENT";
+      out.pricing_structure = "GSA CHILDCARE SERVICES";
+      out.description = "GSA CHILDCARE CENTER";
+    } else if (cls === "HHS") {
+      out.dc = "HC";
+      out.ssa_or_other = "INTERAGENCY AGREEMENT";
+      out.pricing_structure = "HHS/CMS SUPPORT";
+      out.description = "HHS/CMS INTERAGENCY AGREEMENT";
+    } else if (duplicateKeys.has(contractKey)) {
+      out.dc = out.dc || "REVIEW";
+      out.ssa_or_other = "REVIEW";
+      out.pricing_structure = "DUPLICATE CONTRACT KEY";
+      out.description = "DUPLICATE CONTRACT IN CONTRACT DATA KEY";
+    } else if (contractMap.has(contractKey)) {
+      const kRec = contractMap.get(contractKey);
+      out.company_name = kRec.vendor;
+      out.dc = kRec.chief;
+      out.ssa_or_other = "SSA";
+      out.description = kRec.description;
+      out.fy25_data = kRec.fy25;
+      out.fy26_data = kRec.fy26;
+      out.fy27_data = kRec.fy27;
+    } else {
+      out.dc = "OTHER AGENCY";
+      out.ssa_or_other = "OTHER AGENCY";
+      out.pricing_structure = "OTHER AGENCY FUNDED";
+      out.description = "NON-SSA CONTRACT";
+    }
+
+    // Deduplicate spend once per unique contractKey (Helper flag)
+    if (!spendSeen.has(contractKey)) {
+      spendSeen.add(contractKey);
+      out.helper = 1;
+      out.fy25_spend = out.fy25_data;
+      out.fy26_spend = out.fy26_data;
+      out.fy27_spend = out.fy27_data;
+    } else {
+      out.helper = 0;
+      out.fy25_spend = 0;
+      out.fy26_spend = 0;
+      out.fy27_spend = 0;
+    }
+
+    enriched.push(out);
+  }
+
+  return enriched;
+}
+
+function reconcileIncomingRows(existingRoster, incomingRows) {
+  const exactMasterMap = new Map();
+  const exactPointers = new Map();
+  const masterMatched = new Array(existingRoster.length).fill(false);
+  const newMatched = new Array(incomingRows.length).fill(false);
+
+  existingRoster.forEach((m, idx) => {
+    const ek = buildExactKey(m.last_name, m.first_name, m.contract_number);
+    if (ek) {
+      if (!exactMasterMap.has(ek)) exactMasterMap.set(ek, []);
+      exactMasterMap.get(ek).push(idx);
+    }
+  });
+
+  const mergedRecords = [];
+  const churn = [];
+  let exactMatches = 0;
+  let contractUpdates = 0;
+  let addedCount = 0;
+  let removedCount = 0;
+
+  // Stage 1: Exact Person + Contract Match
+  incomingRows.forEach((n, nIdx) => {
+    const ek = buildExactKey(n.last_name, n.first_name, n.contract_number);
+    if (ek && exactMasterMap.has(ek)) {
+      const list = exactMasterMap.get(ek);
+      const ptr = exactPointers.get(ek) || 0;
+      if (ptr < list.length) {
+        const mIdx = list[ptr];
+        exactPointers.set(ek, ptr + 1);
+        masterMatched[mIdx] = true;
+        newMatched[nIdx] = true;
+        exactMatches++;
+
+        const prev = existingRoster[mIdx];
+        mergedRecords.push({
+          ...prev,
+          company_name: n.company_name,
+          last_name: n.last_name,
+          first_name: n.first_name,
+          affiliation: n.affiliation,
+          contract_number: tsNormalize(n.contract_number),
+          raw_contract_number: n.contract_number
+        });
+      }
+    }
+  });
+
+  // Stage 2: Pair Remaining Same-Name Records (Contract Updates)
+  const unmatchedMasterNames = new Map();
+  existingRoster.forEach((m, idx) => {
+    if (!masterMatched[idx]) {
+      const nk = buildNameKey(m.last_name, m.first_name);
+      if (nk) {
+        if (!unmatchedMasterNames.has(nk)) unmatchedMasterNames.set(nk, []);
+        unmatchedMasterNames.get(nk).push(idx);
+      }
+    }
+  });
+
+  const unmatchedNewNames = new Map();
+  incomingRows.forEach((n, idx) => {
+    if (!newMatched[idx]) {
+      const nk = buildNameKey(n.last_name, n.first_name);
+      if (nk) {
+        if (!unmatchedNewNames.has(nk)) unmatchedNewNames.set(nk, []);
+        unmatchedNewNames.get(nk).push(idx);
+      }
+    }
+  });
+
+  for (const [nk, newIdxList] of unmatchedNewNames.entries()) {
+    if (unmatchedMasterNames.has(nk)) {
+      const masterIdxList = unmatchedMasterNames.get(nk);
+      const pairCount = Math.min(newIdxList.length, masterIdxList.length);
+      for (let i = 0; i < pairCount; i++) {
+        const nIdx = newIdxList[i];
+        const mIdx = masterIdxList[i];
+        masterMatched[mIdx] = true;
+        newMatched[nIdx] = true;
+        contractUpdates++;
+
+        const prev = existingRoster[mIdx];
+        const inc = incomingRows[nIdx];
+        const merged = {
+          ...prev,
+          company_name: inc.company_name,
+          last_name: inc.last_name,
+          first_name: inc.first_name,
+          affiliation: inc.affiliation,
+          contract_number: tsNormalize(inc.contract_number),
+          raw_contract_number: inc.contract_number
+        };
+        mergedRecords.push(merged);
+        churn.push({
+          action_type: "UPDATED",
+          company_name: inc.company_name,
+          last_name: inc.last_name,
+          first_name: inc.first_name,
+          dc: prev.dc || "",
+          affiliation: inc.affiliation,
+          contract_number: tsNormalize(inc.contract_number),
+          previous_contract: prev.contract_number || ""
+        });
+      }
+    }
+  }
+
+  // Stage 3: New Additions
+  incomingRows.forEach((inc, nIdx) => {
+    if (!newMatched[nIdx]) {
+      addedCount++;
+      const newRec = {
+        company_name: inc.company_name,
+        last_name: inc.last_name,
+        first_name: inc.first_name,
+        affiliation: inc.affiliation,
+        contract_number: tsNormalize(inc.contract_number),
+        raw_contract_number: inc.contract_number,
+        pricing_structure: ""
+      };
+      mergedRecords.push(newRec);
+      churn.push({
+        action_type: "ADDED",
+        company_name: inc.company_name,
+        last_name: inc.last_name,
+        first_name: inc.first_name,
+        dc: "",
+        affiliation: inc.affiliation,
+        contract_number: tsNormalize(inc.contract_number),
+        previous_contract: ""
+      });
+    }
+  });
+
+  // Stage 4: Removed / Expired Contractors
+  existingRoster.forEach((prev, mIdx) => {
+    if (!masterMatched[mIdx]) {
+      removedCount++;
+      churn.push({
+        action_type: "REMOVED",
+        company_name: prev.company_name || "",
+        last_name: prev.last_name || "",
+        first_name: prev.first_name || "",
+        dc: prev.dc || "",
+        affiliation: prev.affiliation || "",
+        contract_number: prev.contract_number || "",
+        previous_contract: prev.contract_number || ""
+      });
+    }
+  });
+
+  return {
+    mergedRecords,
+    churn,
+    metrics: { exactMatches, contractUpdates, addedCount, removedCount }
+  };
+}
+
+// ============================================================================
+// INITIAL LOAD & DASHBOARD RENDERING
+// ============================================================================
+async function loadDashboardData() {
+  try {
+    const res = await fetch("/api/dashboard");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to load dashboard");
+
+    state.roster = data.roster || [];
+    state.history = data.history || [];
+    state.keyMeta = data.keyMeta || { count: 0, updated_at: null };
+
+    updateAdminButtonState();
+    renderDashboard();
+  } catch (err) {
+    document.getElementById("headerSubtext").textContent = "Error loading data: " + err.message;
+  }
+}
+
+function renderDashboard() {
+  const roster = state.roster;
+  const latestHist = state.history[0] || null;
+  const prevHist = state.history[1] || null;
+
+  document.getElementById("keyStatusBadge").classList.remove("hidden");
+  document.getElementById("keyCountText").textContent = Number(state.keyMeta.count || 0).toLocaleString();
+  document.getElementById("drawerKeyCount").textContent = Number(state.keyMeta.count || 0).toLocaleString();
+  document.getElementById("drawerKeyUpdated").textContent = state.keyMeta.updated_at
+    ? new Date(state.keyMeta.updated_at).toLocaleString()
+    : "Never";
+
+  if (roster.length === 0) {
+    document.getElementById("emptyStateBanner").classList.remove("hidden");
+    document.getElementById("headerSubtext").textContent = "Awaiting initial baseline seed";
+    return;
+  }
+  document.getElementById("emptyStateBanner").classList.add("hidden");
+
+  const reportDate = roster[0].report_date || (latestHist && latestHist.report_date) || new Date().toISOString().slice(0, 10);
+  const formattedDate = formatDisplayDate(reportDate);
+  document.getElementById("headerSubtext").textContent = `Report Date: ${formattedDate} • ${roster.length.toLocaleString()} Active Records`;
+
+  // KPI Calculations
+  const totalCount = roster.length;
+  const ssaRows = roster.filter((r) => r.ssa_or_other === "SSA");
+  const ssaCount = ssaRows.length;
+  const nonSsaCount = totalCount - ssaCount;
+  const uniqueContracts = roster.filter((r) => Number(r.helper) === 1).length;
+
+  const fy25Total = roster.reduce((s, r) => s + (Number(r.helper) === 1 ? Number(r.fy25_spend || 0) : 0), 0);
+  const fy26Total = roster.reduce((s, r) => s + (Number(r.helper) === 1 ? Number(r.fy26_spend || 0) : 0), 0);
+  const fy27Total = roster.reduce((s, r) => s + (Number(r.helper) === 1 ? Number(r.fy27_spend || 0) : 0), 0);
+
+  document.getElementById("kpiReportDate").textContent = formattedDate;
+  document.getElementById("kpiUniqueContracts").textContent = `${uniqueContracts.toLocaleString()} unique contracts`;
+  document.getElementById("kpiTotalCount").textContent = totalCount.toLocaleString();
+  document.getElementById("kpiSsaCount").textContent = ssaCount.toLocaleString();
+  document.getElementById("kpiNonSsaNote").textContent = `${nonSsaCount.toLocaleString()} non-SSA / IAG`;
+
+  // Deltas
+  const ssaDelta = latestHist ? Number(latestHist.ssa_delta || 0) : 0;
+  const totalDelta = latestHist ? Number(latestHist.total_delta || 0) : 0;
+
+  renderDeltaBadge("kpiSsaDelta", ssaDelta, true);
+  renderDeltaBadge("kpiTotalDelta", totalDelta, false);
+
+  document.getElementById("kpiFy25").textContent = formatMoney(fy25Total);
+  document.getElementById("kpiFy26").textContent = formatMoney(fy26Total);
+  document.getElementById("kpiFy27").textContent = formatMoney(fy27Total);
+
+  if (prevHist) {
+    renderMoneyDelta("kpiFy25Delta", fy25Total - Number(prevHist.fy25_total || 0));
+    renderMoneyDelta("kpiFy26Delta", fy26Total - Number(prevHist.fy26_total || 0));
+    renderMoneyDelta("kpiFy27Delta", fy27Total - Number(prevHist.fy27_total || 0));
+  }
+
+  // Build Spend by Chief (SSA Funded Contracts)
+  const spendByChiefMap = new Map();
+  for (const r of ssaRows) {
+    const dc = r.dc || "UNASSIGNED";
+    if (!spendByChiefMap.has(dc)) {
+      spendByChiefMap.set(dc, { dc, fy25: 0, fy26: 0, fy27: 0, ssaCount: 0 });
+    }
+    const entry = spendByChiefMap.get(dc);
+    entry.ssaCount += 1;
+    if (Number(r.helper) === 1) {
+      entry.fy25 += Number(r.fy25_spend || 0);
+      entry.fy26 += Number(r.fy26_spend || 0);
+      entry.fy27 += Number(r.fy27_spend || 0);
+    }
+  }
+
+  const spendRows = Array.from(spendByChiefMap.values()).sort((a, b) => a.dc.localeCompare(b.dc));
+  const spendTbody = document.getElementById("spendTableBody");
+  spendTbody.innerHTML = spendRows
+    .map(
+      (row) => `
+      <tr onclick="selectChiefTab('${escapeHtml(row.dc)}')" class="hover:bg-cyan-50/70 cursor-pointer transition">
+        <td class="py-1.5 px-3 font-bold text-[#0f4c5c]">${escapeHtml(row.dc)}</td>
+        <td class="py-1.5 px-3 text-right">${formatMoney(row.fy25)}</td>
+        <td class="py-1.5 px-3 text-right">${formatMoney(row.fy26)}</td>
+        <td class="py-1.5 px-3 text-right ${row.fy27 < 0 ? "text-rose-600" : ""}">${formatMoney(row.fy27)}</td>
+      </tr>`
+    )
+    .join("");
+
+  document.getElementById("spendTableFoot").innerHTML = `
+    <tr>
+      <td class="py-2 px-3">Total</td>
+      <td class="py-2 px-3 text-right">${formatMoney(fy25Total)}</td>
+      <td class="py-2 px-3 text-right">${formatMoney(fy26Total)}</td>
+      <td class="py-2 px-3 text-right">${formatMoney(fy27Total)}</td>
+    </tr>`;
+
+  // Build Contractor Count by Chief
+  const scope = document.getElementById("countScopeSelect").value;
+  const scopedRows = scope === "SSA" ? ssaRows : roster;
+  document.getElementById("distChartSubtitle").textContent = scope === "SSA" ? "SSA Funded" : "All Personnel";
+
+  const countMap = new Map();
+  for (const r of scopedRows) {
+    const dc = r.dc || "UNASSIGNED";
+    countMap.set(dc, (countMap.get(dc) || 0) + 1);
+  }
+  const countRows = Array.from(countMap.entries())
+    .map(([dc, count]) => ({ dc, count }))
+    .sort((a, b) => b.count - a.count);
+
+  const countTotal = scopedRows.length;
+  document.getElementById("countTableBody").innerHTML = countRows
+    .map(
+      (row) => `
+      <tr onclick="selectChiefTab('${escapeHtml(row.dc)}')" class="hover:bg-cyan-50/70 cursor-pointer transition">
+        <td class="py-1.5 px-3 font-bold text-[#0f4c5c]">${escapeHtml(row.dc)}</td>
+        <td class="py-1.5 px-3 text-right font-semibold">${row.count.toLocaleString()}</td>
+        <td class="py-1.5 px-3 text-right text-slate-500">${countTotal ? ((row.count / countTotal) * 100).toFixed(1) : "0.0"}%</td>
+      </tr>`
+    )
+    .join("");
+
+  document.getElementById("countTableFoot").innerHTML = `
+    <tr>
+      <td class="py-2 px-3">Total</td>
+      <td class="py-2 px-3 text-right">${countTotal.toLocaleString()}</td>
+      <td class="py-2 px-3 text-right">100%</td>
+    </tr>`;
+
+  window._latestSpendRows = spendRows;
+  window._latestCountRows = countRows;
+
+  renderCharts();
+  renderChiefTabs();
+  applyRosterFilters();
+  renderHistoryAuditTable();
+}
+
+function renderDeltaBadge(elemId, delta, prominent) {
+  const el = document.getElementById(elemId);
+  if (!delta) {
+    el.classList.add("hidden");
+    return;
+  }
+  el.classList.remove("hidden");
+  const sign = delta > 0 ? "+" : "";
+  el.textContent = `${sign}${delta.toLocaleString()}`;
+  if (prominent) {
+    el.className =
+      delta > 0
+        ? "text-xs font-bold px-2 py-0.5 rounded tabular-nums bg-emerald-600 text-white shadow-sm"
+        : "text-xs font-bold px-2 py-0.5 rounded tabular-nums bg-rose-600 text-white shadow-sm";
+  } else {
+    el.className =
+      delta > 0
+        ? "text-[11px] font-bold px-1.5 py-0.5 rounded tabular-nums bg-emerald-100 text-emerald-800"
+        : "text-[11px] font-bold px-1.5 py-0.5 rounded tabular-nums bg-rose-100 text-rose-800";
+  }
+}
+
+function renderMoneyDelta(elemId, diff) {
+  const el = document.getElementById(elemId);
+  if (Math.abs(diff) < 1) {
+    el.textContent = "No change vs prior";
+    el.className = "text-[11px] text-slate-500 mt-0.5 tabular-nums";
+    return;
+  }
+  const sign = diff > 0 ? "+" : "";
+  el.textContent = `${sign}${formatCompactMoney(diff)} vs prior`;
+  el.className =
+    diff > 0
+      ? "text-[11px] text-emerald-700 font-semibold mt-0.5 tabular-nums"
+      : "text-[11px] text-rose-700 font-semibold mt-0.5 tabular-nums";
+}
+
+function renderCharts() {
+  const countRows = window._latestCountRows || [];
+  const spendRowsAll = window._latestSpendRows || [];
+  const excludeCio = document.getElementById("excludeCioToggle").checked;
+
+  // 1. Horizontal Bar: Contractor Distribution by Chief
+  const distCtx = document.getElementById("distChart").getContext("2d");
+  if (distChartInstance) distChartInstance.destroy();
+  distChartInstance = new Chart(distCtx, {
+    type: "bar",
+    data: {
+      labels: countRows.map((r) => r.dc),
+      datasets: [
+        {
+          label: "Contractors",
+          data: countRows.map((r) => r.count),
+          backgroundColor: "#0f4c5c",
+          borderRadius: 3
+        }
+      ]
+    },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => ` ${ctx.parsed.x.toLocaleString()} contractors`
+          }
+        }
+      },
+      scales: {
+        x: { grid: { color: "#f1f5f9" }, ticks: { font: { size: 10 } } },
+        y: { grid: { display: false }, ticks: { font: { size: 10, weight: "bold" } } }
+      }
+    }
+  });
+
+  // 2. Grouped Bar: Obligations by Chief (FY25-FY27)
+  const spendRows = excludeCio ? spendRowsAll.filter((r) => r.dc !== "CIO") : spendRowsAll;
+  const spendCtx = document.getElementById("spendChart").getContext("2d");
+  if (spendChartInstance) spendChartInstance.destroy();
+  spendChartInstance = new Chart(spendCtx, {
+    type: "bar",
+    data: {
+      labels: spendRows.map((r) => r.dc),
+      datasets: [
+        {
+          label: "FY25",
+          data: spendRows.map((r) => r.fy25),
+          backgroundColor: "#0f4c5c",
+          borderRadius: 2
+        },
+        {
+          label: "FY26",
+          data: spendRows.map((r) => r.fy26),
+          backgroundColor: "#2a9d8f",
+          borderRadius: 2
+        },
+        {
+          label: "FY27",
+          data: spendRows.map((r) => r.fy27),
+          backgroundColor: "#e76f51",
+          borderRadius: 2
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: "top", labels: { boxWidth: 10, font: { size: 10 } } },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => ` ${ctx.dataset.label}: ${formatMoney(ctx.parsed.y)}`
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { size: 10, weight: "bold" } } },
+        y: {
+          grid: { color: "#f1f5f9" },
+          ticks: {
+            font: { size: 10 },
+            callback: (val) => formatCompactMoney(val)
+          }
+        }
+      }
+    }
+  });
+}
+
+// ============================================================================
+// CHIEF TABS & ROSTER TABLE
+// ============================================================================
+function renderChiefTabs() {
+  const counts = new Map();
+  for (const r of state.roster) {
+    const dc = r.dc || "UNASSIGNED";
+    counts.set(dc, (counts.get(dc) || 0) + 1);
+  }
+  const sortedDcs = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+
+  const tabBar = document.getElementById("chiefTabBar");
+  const allBtn = `
+    <button onclick="selectChiefTab('ALL')"
+      class="chief-tab px-2.5 py-1 rounded border text-xs font-semibold ${state.selectedChief === "ALL" ? "active" : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100"}">
+      MasterList (${state.roster.length.toLocaleString()})
+    </button>`;
+
+  const dcBtns = sortedDcs
+    .map(([dc, cnt], idx) => {
+      const isActive = state.selectedChief === dc;
+      const altClass = idx % 2 === 0 ? "green-alt" : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100";
+      return `
+        <button onclick="selectChiefTab('${escapeHtml(dc)}')"
+          class="chief-tab px-2.5 py-1 rounded border text-xs font-semibold ${isActive ? "active" : altClass}">
+          ${escapeHtml(dc)} <span class="opacity-75">(${cnt.toLocaleString()})</span>
+        </button>`;
+    })
+    .join("");
+
+  tabBar.innerHTML = allBtn + dcBtns;
+}
+
+function selectChiefTab(dc) {
+  state.selectedChief = dc;
+  state.currentPage = 1;
+  renderChiefTabs();
+  applyRosterFilters();
+}
+
+function applyRosterFilters() {
+  const q = document.getElementById("rosterSearchInput").value.trim().toLowerCase();
+  const sourceFilter = document.getElementById("sourceFilterSelect").value;
+  const uniqueOnly = document.getElementById("uniqueContractOnlyToggle").checked;
+
+  state.filteredRoster = state.roster.filter((r) => {
+    if (state.selectedChief !== "ALL" && (r.dc || "UNASSIGNED") !== state.selectedChief) return false;
+    if (sourceFilter !== "ALL" && r.ssa_or_other !== sourceFilter) return false;
+    if (uniqueOnly && Number(r.helper) !== 1) return false;
+    if (q) {
+      const hay = `${r.company_name} ${r.last_name} ${r.first_name} ${r.contract_number} ${r.affiliation} ${r.description} ${r.dc}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  state.currentPage = 1;
+  renderRosterTablePage();
+}
+
+function renderRosterTablePage() {
+  const total = state.filteredRoster.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (state.currentPage > totalPages) state.currentPage = totalPages;
+
+  const start = (state.currentPage - 1) * PAGE_SIZE;
+  const slice = state.filteredRoster.slice(start, start + PAGE_SIZE);
+
+  document.getElementById("filteredSummaryText").textContent =
+    `Showing ${total === 0 ? 0 : start + 1}–${Math.min(start + PAGE_SIZE, total)} of ${total.toLocaleString()} records`;
+  document.getElementById("pageInfoText").textContent = `Page ${state.currentPage} of ${totalPages}`;
+  document.getElementById("prevPageBtn").disabled = state.currentPage <= 1;
+  document.getElementById("nextPageBtn").disabled = state.currentPage >= totalPages;
+
+  const tbody = document.getElementById("rosterTableBody");
+  if (slice.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="12" class="py-8 text-center text-slate-400">No matching contractor records found.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = slice
+    .map((r) => {
+      const isReview = r.dc === "REVIEW" || r.ssa_or_other === "REVIEW";
+      const rowCls = isReview ? "bg-amber-50/70 hover:bg-amber-100/70" : "hover:bg-slate-50";
+      return `
+        <tr class="${rowCls}">
+          <td class="py-1.5 px-3 font-medium text-slate-900 max-w-[210px] truncate" title="${escapeHtml(r.company_name)}">${escapeHtml(r.company_name)}</td>
+          <td class="py-1.5 px-3 text-slate-800">${escapeHtml(r.last_name)}</td>
+          <td class="py-1.5 px-3 text-slate-800">${escapeHtml(r.first_name)}</td>
+          <td class="py-1.5 px-2.5 font-bold text-[#0f4c5c]">${escapeHtml(r.dc)}</td>
+          <td class="py-1.5 px-2.5 text-[11px] text-slate-600">${escapeHtml(r.ssa_or_other)}</td>
+          <td class="py-1.5 px-2.5 text-slate-600">${escapeHtml(r.affiliation)}</td>
+          <td class="py-1.5 px-3 font-mono text-[11px] text-slate-800">${escapeHtml(r.contract_number)}</td>
+          <td class="py-1.5 px-3 text-[11px] text-slate-600">${escapeHtml(r.pricing_structure)}</td>
+          <td class="py-1.5 px-3 text-right tabular-nums">${Number(r.helper) === 1 ? formatMoney(r.fy25_spend) : "—"}</td>
+          <td class="py-1.5 px-3 text-right tabular-nums">${Number(r.helper) === 1 ? formatMoney(r.fy26_spend) : "—"}</td>
+          <td class="py-1.5 px-3 text-right tabular-nums">${Number(r.helper) === 1 ? formatMoney(r.fy27_spend) : "—"}</td>
+          <td class="py-1.5 px-3 text-slate-600 max-w-[240px] truncate" title="${escapeHtml(r.description)}">${escapeHtml(r.description)}</td>
+        </tr>`;
+    })
+    .join("");
+}
+
+function changePage(delta) {
+  state.currentPage += delta;
+  renderRosterTablePage();
+}
+
+// ============================================================================
+// ADMIN AUTHENTICATION & DRAWER CONTROLS
+// ============================================================================
+function updateAdminButtonState() {
+  const unlocked = Boolean(state.adminSecret);
+  document.getElementById("adminBtnLabel").textContent = unlocked ? "Admin (Unlocked)" : "Admin";
+  document.getElementById("adminLockIcon").classList.toggle("text-emerald-300", unlocked);
+  document.getElementById("adminLockIcon").classList.toggle("text-amber-300", !unlocked);
+}
+
+function openAdminGate() {
+  if (state.adminSecret) {
+    openAdminDrawer();
+  } else {
+    document.getElementById("adminAuthError").classList.add("hidden");
+    document.getElementById("adminPasswordInput").value = "";
+    document.getElementById("adminAuthModal").classList.remove("hidden");
+    setTimeout(() => document.getElementById("adminPasswordInput").focus(), 50);
+  }
+}
+
+function closeAdminAuthModal() {
+  document.getElementById("adminAuthModal").classList.add("hidden");
+}
+
+async function submitAdminAuth(e) {
+  e.preventDefault();
+  const pw = document.getElementById("adminPasswordInput").value;
+  const errEl = document.getElementById("adminAuthError");
+  const btn = document.getElementById("adminAuthSubmitBtn");
+  errEl.classList.add("hidden");
+  btn.disabled = true;
+  btn.textContent = "Verifying...";
+
+  try {
+    const res = await fetch("/api/auth", {
+      method: "POST",
+      headers: { "X-Admin-Secret": pw }
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Invalid password");
+
+    state.adminSecret = pw;
+    sessionStorage.setItem("ssa_contractor_admin_secret", pw);
+    updateAdminButtonState();
+    closeAdminAuthModal();
+    openAdminDrawer();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.classList.remove("hidden");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Unlock";
+  }
+}
+
+function openAdminDrawer() {
+  document.getElementById("weeklyReportDateInput").value = new Date().toISOString().slice(0, 10);
+  document.getElementById("adminDrawerBackdrop").classList.remove("hidden");
+  loadChurnLog();
+}
+
+function closeAdminDrawer() {
+  document.getElementById("adminDrawerBackdrop").classList.add("hidden");
+}
+
+function lockAdminControls() {
+  state.adminSecret = "";
+  sessionStorage.removeItem("ssa_contractor_admin_secret");
+  updateAdminButtonState();
+  closeAdminDrawer();
+}
+
+function switchAdminTab(tabName) {
+  ["weekly", "key", "seed", "audit"].forEach((t) => {
+    document.getElementById(`adminPane-${t}`).classList.toggle("hidden", t !== tabName);
+    const btn = document.getElementById(`tabBtn-${t}`);
+    if (t === tabName) {
+      btn.className = "py-2.5 border-b-2 border-[#0f4c5c] text-[#0f4c5c]";
+    } else {
+      btn.className = "py-2.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900";
+    }
+  });
+}
+
+// ============================================================================
+// TAB 1: WEEKLY INTAKE (.xlsx) -> RECONCILE -> ENRICH -> PUBLISH
+// ============================================================================
+async function handleWeeklyFileSelect(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  document.getElementById("weeklyFileNameDisplay").textContent = `Parsing ${file.name}...`;
+
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+
+    if (rows.length === 0) throw new Error("The uploaded file contains no rows.");
+
+    // Map incoming columns ("Last Name", "First Name", "Group", "Contract Number", "Company Name")
+    const normalizedIncoming = rows
+      .map((r) => ({
+        last_name: String(r["Last Name"] || r["Last"] || "").trim(),
+        first_name: String(r["First Name"] || r["First"] || "").trim(),
+        affiliation: String(r["Group"] || r["Affiliation"] || "").trim(),
+        contract_number: String(r["Contract Number"] || r["Contract"] || "").trim(),
+        company_name: String(r["Company Name"] || "").trim()
+      }))
+      .filter((r) => r.last_name || r.first_name);
+
+    // Fetch latest stored contract_key from D1
+    const keyRes = await fetch("/api/key");
+    const keyData = await keyRes.json();
+    if (!keyRes.ok) throw new Error(keyData.error || "Failed to fetch stored Oracle Key.");
+    const storedKeys = keyData.keys || [];
+
+    // Run 2-Pass Reconciliation + Enrichment
+    const recResult = reconcileIncomingRows(state.roster, normalizedIncoming);
+    const enrichedRoster = enrichRosterRecords(recResult.mergedRecords, storedKeys);
+
+    // Backfill DC onto churn records for Added/Updated rows
+    const dcLookup = new Map();
+    for (const er of enrichedRoster) {
+      dcLookup.set(`${tsNormalize(er.last_name)}|${tsNormalize(er.first_name)}|${er.contract_number}`, er.dc);
+    }
+    for (const c of recResult.churn) {
+      if (!c.dc) {
+        c.dc = dcLookup.get(`${tsNormalize(c.last_name)}|${tsNormalize(c.first_name)}|${c.contract_number}`) || "";
+      }
+    }
+
+    const ssaCount = enrichedRoster.filter((r) => r.ssa_or_other === "SSA").length;
+    const prevSsaCount = state.roster.filter((r) => r.ssa_or_other === "SSA").length;
+    const ssaDelta = state.roster.length > 0 ? ssaCount - prevSsaCount : 0;
+    const reviewCount = enrichedRoster.filter((r) => r.dc === "REVIEW" || r.ssa_or_other === "REVIEW").length;
+    const fy25 = enrichedRoster.reduce((s, r) => s + (r.helper === 1 ? r.fy25_spend : 0), 0);
+    const fy26 = enrichedRoster.reduce((s, r) => s + (r.helper === 1 ? r.fy26_spend : 0), 0);
+    const fy27 = enrichedRoster.reduce((s, r) => s + (r.helper === 1 ? r.fy27_spend : 0), 0);
+
+    state.pendingWeekly = {
+      sourceFilename: file.name,
+      roster: enrichedRoster,
+      churn: recResult.churn,
+      metrics: recResult.metrics
+    };
+
+    document.getElementById("weeklyFileNameDisplay").textContent = `${file.name} (${normalizedIncoming.length.toLocaleString()} rows parsed)`;
+    document.getElementById("prevExact").textContent = recResult.metrics.exactMatches.toLocaleString();
+    document.getElementById("prevUpdated").textContent = recResult.metrics.contractUpdates.toLocaleString();
+    document.getElementById("prevAdded").textContent = recResult.metrics.addedCount.toLocaleString();
+    document.getElementById("prevRemoved").textContent = recResult.metrics.removedCount.toLocaleString();
+    document.getElementById("prevNewTotal").textContent = enrichedRoster.length.toLocaleString();
+    document.getElementById("prevSsaTotal").textContent = ssaCount.toLocaleString();
+    document.getElementById("prevSsaDelta").textContent = `${ssaDelta >= 0 ? "+" : ""}${ssaDelta}`;
+    document.getElementById("prevReviewCount").textContent = reviewCount.toLocaleString();
+    document.getElementById("prevFy25").textContent = formatMoney(fy25);
+    document.getElementById("prevFy26").textContent = formatMoney(fy26);
+    document.getElementById("prevFy27").textContent = formatMoney(fy27);
+
+    const churnBody = document.getElementById("previewChurnBody");
+    if (recResult.churn.length === 0) {
+      churnBody.innerHTML = `<tr><td colspan="5" class="py-3 text-center text-slate-400">No additions, updates, or removals detected.</td></tr>`;
+    } else {
+      churnBody.innerHTML = recResult.churn
+        .slice(0, 150)
+        .map((c) => {
+          const badge =
+            c.action_type === "ADDED"
+              ? "bg-emerald-100 text-emerald-800"
+              : c.action_type === "UPDATED"
+              ? "bg-blue-100 text-blue-800"
+              : "bg-rose-100 text-rose-800";
+          return `
+            <tr>
+              <td class="py-1 px-2"><span class="px-1.5 py-0.5 rounded font-bold text-[10px] ${badge}">${c.action_type}</span></td>
+              <td class="py-1 px-2">${escapeHtml(c.last_name)}, ${escapeHtml(c.first_name)}</td>
+              <td class="py-1 px-2 truncate max-w-[160px]">${escapeHtml(c.company_name)}</td>
+              <td class="py-1 px-2 font-bold">${escapeHtml(c.dc)}</td>
+              <td class="py-1 px-2 font-mono">${escapeHtml(c.contract_number)}</td>
+            </tr>`;
+        })
+        .join("");
+    }
+
+    document.getElementById("weeklyPreviewCard").classList.remove("hidden");
+  } catch (err) {
+    document.getElementById("weeklyFileNameDisplay").textContent = "Error: " + err.message;
+  }
+}
+
+async function publishWeeklyUpdate() {
+  if (!state.pendingWeekly) return;
+  const btn = document.getElementById("publishWeeklyBtn");
+  const statusEl = document.getElementById("publishStatusMsg");
+  const reportDate = document.getElementById("weeklyReportDateInput").value || new Date().toISOString().slice(0, 10);
+
+  btn.disabled = true;
+  btn.textContent = "Publishing to D1...";
+  statusEl.textContent = "Writing roster, history snapshot, and churn audit log...";
+
+  try {
+    const res = await fetch("/api/publish", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Admin-Secret": state.adminSecret
+      },
+      body: JSON.stringify({
+        reportDate,
+        sourceFilename: state.pendingWeekly.sourceFilename,
+        roster: state.pendingWeekly.roster,
+        churn: state.pendingWeekly.churn,
+        metrics: state.pendingWeekly.metrics,
+        isSeed: false
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Publish failed");
+
+    statusEl.textContent = "Published successfully!";
+    state.pendingWeekly = null;
+    document.getElementById("weeklyPreviewCard").classList.add("hidden");
+    await loadDashboardData();
+    closeAdminDrawer();
+  } catch (err) {
+    statusEl.textContent = "Error: " + err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Publish & Archive to D1";
+  }
+}
+
+// ============================================================================
+// TAB 2: ORACLE KEY UPDATE (Key.csv / .xlsx)
+// ============================================================================
+async function handleKeyFileSelect(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  document.getElementById("keyFileNameDisplay").textContent = `Parsing ${file.name}...`;
+
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+
+    const mapped = rows
+      .map((r) => {
+        const rawContract = String(r["CONTRACT_NUMBER"] || r["Contract"] || r["Contract Number"] || "").trim();
+        return {
+          contract_number: tsNormalize(rawContract),
+          raw_contract_number: rawContract,
+          chief: String(r["CHIEF"] || r["Chief"] || r["DC"] || "").trim(),
+          short_description: String(r["Short Description"] || r["Description"] || "").trim(),
+          vendor: String(r["VENDOR"] || r["Vendor"] || r["Company Name"] || "").trim(),
+          fy25_obligation: parseMoney(r["FY25 Obligation"] ?? r["FY25"]),
+          fy26_obligation: parseMoney(r["FY26 Obligation"] ?? r["FY26"]),
+          fy27_obligation: parseMoney(r["FY27 Obligation"] ?? r["FY27"])
+        };
+      })
+      .filter((r) => r.contract_number);
+
+    state.pendingKeyRecords = mapped;
+    document.getElementById("keyFileNameDisplay").textContent = `${file.name} (${mapped.length.toLocaleString()} contracts)`;
+    document.getElementById("keyPrevRows").textContent = mapped.length.toLocaleString();
+    document.getElementById("keyPrevFy25").textContent = formatCompactMoney(mapped.reduce((s, r) => s + r.fy25_obligation, 0));
+    document.getElementById("keyPrevFy26").textContent = formatCompactMoney(mapped.reduce((s, r) => s + r.fy26_obligation, 0));
+    document.getElementById("keyPrevFy27").textContent = formatCompactMoney(mapped.reduce((s, r) => s + r.fy27_obligation, 0));
+    document.getElementById("keyPreviewBox").classList.remove("hidden");
+  } catch (err) {
+    document.getElementById("keyFileNameDisplay").textContent = "Error: " + err.message;
+  }
+}
+
+async function uploadOracleKey() {
+  if (!state.pendingKeyRecords) return;
+  const btn = document.getElementById("uploadKeyBtn");
+  const statusEl = document.getElementById("keyUploadStatus");
+  const reEnrich = document.getElementById("reEnrichAfterKeyCheckbox").checked;
+
+  btn.disabled = true;
+  btn.textContent = "Saving Key...";
+  statusEl.textContent = "Uploading Oracle contract key to D1...";
+
+  try {
+    const res = await fetch("/api/key", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Admin-Secret": state.adminSecret
+      },
+      body: JSON.stringify({ records: state.pendingKeyRecords })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Key upload failed");
+
+    if (reEnrich && state.roster.length > 0) {
+      statusEl.textContent = "Re-enriching active roster with updated obligations...";
+      const reEnriched = enrichRosterRecords(state.roster, state.pendingKeyRecords);
+      const reportDate = state.roster[0].report_date || new Date().toISOString().slice(0, 10);
+      await fetch("/api/publish", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Secret": state.adminSecret
+        },
+        body: JSON.stringify({
+          reportDate,
+          sourceFilename: "Oracle_Key_Refresh",
+          roster: reEnriched,
+          churn: [],
+          metrics: {},
+          isSeed: false
+        })
+      });
+    }
+
+    statusEl.textContent = `Saved ${data.count.toLocaleString()} contracts!`;
+    state.pendingKeyRecords = null;
+    await loadDashboardData();
+  } catch (err) {
+    statusEl.textContent = "Error: " + err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Save Contract Key to D1";
+  }
+}
+
+// ============================================================================
+// TAB 3: INITIAL BASELINE SEED (MasterList Sample.csv)
+// ============================================================================
+async function handleSeedFileSelect(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  document.getElementById("seedFileNameDisplay").textContent = `Parsing ${file.name}...`;
+
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+
+    // Trim keys because MasterList Sample.csv has leading/trailing spaces on Spend & Description headers
+    const mapped = rows
+      .map((rawRow) => {
+        const r = {};
+        for (const k of Object.keys(rawRow)) r[k.trim()] = rawRow[k];
+        const helperRaw = String(r["Helper"] || "").toUpperCase();
+        const helper = helperRaw === "TRUE" || helperRaw === "1" ? 1 : 0;
+        const rawContract = String(r["Contract"] || "").trim();
+        return {
+          company_name: String(r["Company Name"] || "").trim(),
+          last_name: String(r["Last"] || "").trim(),
+          first_name: String(r["First"] || "").trim(),
+          concat_key: String(r["Concat"] || "").trim() || buildExactKey(r["Last"], r["First"], rawContract),
+          dc: String(r["DC"] || "").trim(),
+          ssa_or_other: String(r["SSA or Other"] || r["SSAorOTHER"] || "").trim(),
+          affiliation: String(r["Affiliation"] || "").trim(),
+          contract_number: tsNormalize(rawContract) || rawContract,
+          raw_contract_number: rawContract,
+          pricing_structure: String(r["Pricing Structure"] || "").trim(),
+          fy25_data: parseMoney(r["FY25 Spend Data"]),
+          fy25_spend: parseMoney(r["FY25 Spend"]),
+          fy26_data: parseMoney(r["FY26 Spend Data"]),
+          fy26_spend: parseMoney(r["FY26 Spend"]),
+          fy27_data: parseMoney(r["FY27 Spend Data"]),
+          fy27_spend: parseMoney(r["FY27 Spend"]),
+          description: String(r["Description"] || "").trim(),
+          helper
+        };
+      })
+      .filter((r) => r.last_name || r.first_name || r.company_name);
+
+    state.pendingSeedRoster = mapped;
+    const ssaCnt = mapped.filter((r) => r.ssa_or_other === "SSA").length;
+    document.getElementById("seedFileNameDisplay").textContent = `${file.name} (${mapped.length.toLocaleString()} total, ${ssaCnt.toLocaleString()} SSA Funded)`;
+    document.getElementById("publishSeedBtn").disabled = false;
+  } catch (err) {
+    document.getElementById("seedFileNameDisplay").textContent = "Error: " + err.message;
+  }
+}
+
+async function publishSeedBaseline() {
+  if (!state.pendingSeedRoster) return;
+  const btn = document.getElementById("publishSeedBtn");
+  const statusEl = document.getElementById("seedStatusMsg");
+  const reportDate = document.getElementById("seedReportDateInput").value || "2026-12-16";
+  const initialSsaDelta = Number(document.getElementById("seedSsaDeltaInput").value || 0);
+
+  btn.disabled = true;
+  btn.textContent = "Seeding D1...";
+  statusEl.textContent = "Uploading baseline roster to D1 (this takes ~3 seconds)...";
+
+  try {
+    const res = await fetch("/api/publish", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Admin-Secret": state.adminSecret
+      },
+      body: JSON.stringify({
+        reportDate,
+        sourceFilename: "Baseline_Seed_MasterList.csv",
+        roster: state.pendingSeedRoster,
+        churn: [],
+        metrics: {},
+        isSeed: true,
+        initialSsaDelta
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Seed failed");
+
+    statusEl.textContent = "Baseline seeded successfully!";
+    state.pendingSeedRoster = null;
+    await loadDashboardData();
+    closeAdminDrawer();
+  } catch (err) {
+    statusEl.textContent = "Error: " + err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Seed Baseline Roster to D1";
+  }
+}
+
+// ============================================================================
+// TAB 4: AUDIT & CHURN LOG
+// ============================================================================
+function renderHistoryAuditTable() {
+  const tbody = document.getElementById("historyAuditBody");
+  if (!state.history.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="py-3 text-center text-slate-400">No history snapshots yet.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = state.history
+    .map(
+      (h) => `
+      <tr>
+        <td class="py-1.5 px-2 font-medium">${escapeHtml(h.report_date)}</td>
+        <td class="py-1.5 px-2 text-right">${Number(h.total_contractors).toLocaleString()}</td>
+        <td class="py-1.5 px-2 text-right font-semibold">${Number(h.ssa_funded_count).toLocaleString()}</td>
+        <td class="py-1.5 px-2 text-right ${h.ssa_delta < 0 ? "text-rose-600 font-bold" : "text-emerald-700 font-bold"}">${h.ssa_delta >= 0 ? "+" : ""}${h.ssa_delta}</td>
+        <td class="py-1.5 px-2 text-right">+${h.added_count} / -${h.removed_count}</td>
+        <td class="py-1.5 px-2 text-right">${formatCompactMoney(h.fy26_total)}</td>
+      </tr>`
+    )
+    .join("");
+}
+
+async function loadChurnLog() {
+  if (!state.adminSecret) return;
+  try {
+    const res = await fetch("/api/churn", {
+      headers: { "X-Admin-Secret": state.adminSecret }
+    });
+    const data = await res.json();
+    if (!res.ok) return;
+    const rows = data.churn || [];
+    const tbody = document.getElementById("churnAuditBody");
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="py-3 text-center text-slate-400">No churn log entries recorded yet.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows
+      .map((c) => {
+        const badge =
+          c.action_type === "ADDED"
+            ? "bg-emerald-100 text-emerald-800"
+            : c.action_type === "UPDATED"
+            ? "bg-blue-100 text-blue-800"
+            : "bg-rose-100 text-rose-800";
+        return `
+          <tr>
+            <td class="py-1 px-2">${escapeHtml(c.report_date)}</td>
+            <td class="py-1 px-2"><span class="px-1.5 py-0.5 rounded font-bold text-[10px] ${badge}">${c.action_type}</span></td>
+            <td class="py-1 px-2">${escapeHtml(c.last_name)}, ${escapeHtml(c.first_name)}</td>
+            <td class="py-1 px-2 truncate max-w-[150px]">${escapeHtml(c.company_name)}</td>
+            <td class="py-1 px-2 font-bold">${escapeHtml(c.dc)}</td>
+            <td class="py-1 px-2 font-mono">${escapeHtml(c.contract_number)}</td>
+          </tr>`;
+      })
+      .join("");
+  } catch (e) {
+    // ignore
+  }
+}
+
+// ============================================================================
+// EXPORTS (MULTI-TAB .XLSX & OUTLOOK DRAFT)
+// ============================================================================
+function mapRowForExcel(r) {
+  return {
+    "Company Name": r.company_name,
+    "Last": r.last_name,
+    "First": r.first_name,
+    "Concat": r.concat_key,
+    "DC": r.dc,
+    "SSA or Other": r.ssa_or_other,
+    "Affiliation": r.affiliation,
+    "Contract": r.contract_number,
+    "Pricing Structure": r.pricing_structure,
+    "FY25 Spend Data": Number(r.fy25_data || 0),
+    "FY25 Spend": Number(r.fy25_spend || 0),
+    "FY26 Spend Data": Number(r.fy26_data || 0),
+    "FY26 Spend": Number(r.fy26_spend || 0),
+    "FY27 Spend Data": Number(r.fy27_data || 0),
+    "FY27 Spend": Number(r.fy27_spend || 0),
+    "Description": r.description,
+    "Helper": Number(r.helper) === 1
+  };
+}
+
+function exportMultiTabExcel() {
+  if (!state.roster.length) return;
+  const wb = XLSX.utils.book_new();
+
+  // 1. Summary Tab (Spend by Chief)
+  const spendRows = window._latestSpendRows || [];
+  const summaryData = spendRows.map((s) => ({
+    Chief: s.dc,
+    "SSA KTR Count": s.ssaCount,
+    "FY25 Spend": s.fy25,
+    "FY26 Spend": s.fy26,
+    "FY27 Spend": s.fy27
+  }));
+  const wsSummary = XLSX.utils.json_to_sheet(summaryData);
+  XLSX.utils.book_append_sheet(wb, wsSummary, "Summary");
+
+  // 2. MasterList Tab
+  const wsMaster = XLSX.utils.json_to_sheet(state.roster.map(mapRowForExcel));
+  XLSX.utils.book_append_sheet(wb, wsMaster, "MasterList");
+
+  // 3. Individual Sorted DC Tabs (Matches Organize Sheets.txt)
+  const byDc = new Map();
+  for (const r of state.roster) {
+    const dc = (r.dc || "UNASSIGNED").replace(/[\/?*[\]:]/g, "-").slice(0, 31);
+    if (!byDc.has(dc)) byDc.set(dc, []);
+    byDc.get(dc).push(r);
+  }
+  for (const [dc, rows] of byDc.entries()) {
+    rows.sort((a, b) =>
+      (a.company_name || "").localeCompare(b.company_name || "") ||
+      (a.last_name || "").localeCompare(b.last_name || "") ||
+      (a.first_name || "").localeCompare(b.first_name || "")
+    );
+    const wsDc = XLSX.utils.json_to_sheet(rows.map(mapRowForExcel));
+    XLSX.utils.book_append_sheet(wb, wsDc, dc);
+  }
+
+  const stamp = (state.roster[0].report_date || new Date().toISOString().slice(0, 10)).replace(/-/g, "");
+  XLSX.writeFile(wb, `ContractorDatabase_${stamp}.xlsx`);
+}
+
+function exportFilteredCsv() {
+  if (!state.filteredRoster.length) return;
+  const ws = XLSX.utils.json_to_sheet(state.filteredRoster.map(mapRowForExcel));
+  const csv = XLSX.utils.sheet_to_csv(ws);
+  downloadTextFile(csv, `Contractor_View_${state.selectedChief}.csv`, "text/csv");
+}
+
+function downloadPreviewChurnCsv() {
+  if (!state.pendingWeekly || !state.pendingWeekly.churn.length) return;
+  const ws = XLSX.utils.json_to_sheet(state.pendingWeekly.churn);
+  const csv = XLSX.utils.sheet_to_csv(ws);
+  downloadTextFile(csv, "Weekly_Reconciliation_Churn.csv", "text/csv");
+}
+
+function downloadTextFile(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function openOutlookDraft() {
+  const to = "Mukesh.Patel@ssa.gov";
+  const cc = "Jennifer.DuBois@ssa.gov;Lindsay.Antonelli@ssa.gov";
+  const subject = encodeURIComponent("Weekly Contractor Data");
+  const dashboardUrl = window.location.origin;
+  const body = encodeURIComponent(
+    `Please find the updated Weekly Contractor Data Report.
+
+Live Dashboard: ${dashboardUrl}
+(If attaching the workbook, select the exported ContractorDatabase .xlsx file.)`
+  );
+  window.location.href = `mailto:${to}?cc=${encodeURIComponent(cc)}&subject=${subject}&body=${body}`;
+}
+
+function formatDisplayDate(isoStr) {
+  if (!isoStr) return "—";
+  const parts = isoStr.slice(0, 10).split("-");
+  if (parts.length === 3) return `${parts[1]}/${parts[2]}/${parts[0]}`;
+  return isoStr;
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// Boot
+loadDashboardData();
+</script>
+</body>
+</html>
